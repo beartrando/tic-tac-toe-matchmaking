@@ -15,6 +15,12 @@ import messageProducersConfig from "../infrastructure/message/configs/producers.
 import PrismaBattleRepository from "../infrastructure/db/repositories/prisma-battle.repository";
 import BattleInitUseCase from "../application/use-cases/battle/battle-init";
 import MatchmakingHandler from "../infrastructure/grpc/handlers/matchmaking.handler";
+import messageConsumersConfig from "../infrastructure/message/configs/consumers.config";
+import BattleCancelCreatedUseCase from "../application/use-cases/battle/battle-cancel-created";
+import BattleCreatedTimeoutSweepUseCase from "../application/use-cases/battle/battle-created-timeout-sweep";
+import BattleTerminatedConsumer from "../infrastructure/message/consumers/battle-terminated";
+import CreatedBattleSweeper from "../infrastructure/timer/created-battle-sweeper";
+import createdTimeoutConfig from "../infrastructure/timer/config";
 
 function buildApplication() {
 
@@ -24,7 +30,34 @@ function buildApplication() {
 
     const battleRepository = new PrismaBattleRepository(dbService.client);
 
-    const battleInitUseCase = new BattleInitUseCase(battleRepository, jobService, messageProducersConfig.matchmakingMatched);
+    const battleInitUseCase = new BattleInitUseCase(
+        battleRepository,
+        jobService,
+        messageProducersConfig.matchmakingMatched,
+        createdTimeoutConfig.timeoutSeconds,
+    );
+
+    // брошенные Created-баттлы: отмена по выходу игрока (engine.battle_terminated) и по таймауту
+    const battleCancelCreatedUseCase = new BattleCancelCreatedUseCase(
+        battleRepository,
+        jobService,
+        messageProducersConfig.matchmakingCancelled,
+    );
+    const battleTerminatedConsumer = new BattleTerminatedConsumer(battleCancelCreatedUseCase);
+    messageService.addConsumer(
+        messageConsumersConfig.battleTerminated,
+        battleTerminatedConsumer.execute.bind(battleTerminatedConsumer),
+    );
+
+    const battleCreatedTimeoutSweepUseCase = new BattleCreatedTimeoutSweepUseCase(
+        battleRepository,
+        battleCancelCreatedUseCase,
+        createdTimeoutConfig.timeoutSeconds,
+    );
+    const createdBattleSweeper = new CreatedBattleSweeper(
+        battleCreatedTimeoutSweepUseCase,
+        createdTimeoutConfig.sweepSeconds,
+    );
 
     const healthUseCase = new HealthUseCase(dbService, messageService, jobService);
     const statusUseCase = new StatusUseCase();
@@ -36,7 +69,7 @@ function buildApplication() {
 
     const grpcService = new GrpcService(grpcConfig.port, healthHandler, matchmakingHandler);
 
-    return new Application(grpcService, dbService, jobService, messageService);
+    return new Application(grpcService, dbService, jobService, messageService, createdBattleSweeper);
 }
 
 export default buildApplication;

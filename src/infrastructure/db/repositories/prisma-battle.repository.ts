@@ -53,6 +53,7 @@ export class PrismaBattleRepository implements BattleRepository {
 
     async findCreatedByProfileId(
         profileId: ProfileId,
+        freshSince?: Date,
     ): Promise<Set<BattleEntity> | null> {
 
         const battles = await this.prisma.battle.findMany({
@@ -65,6 +66,7 @@ export class PrismaBattleRepository implements BattleRepository {
                         BattleStatus.Created,
                     ],
                 },
+                ...(freshSince ? {updatedAt: {gte: freshSince}} : {}),
             },
         });
 
@@ -111,7 +113,7 @@ export class PrismaBattleRepository implements BattleRepository {
     }
 
 
-    async findCreatedForProfile(profileId: ProfileId): Promise<BattleEntity | null> {
+    async findCreatedForProfile(profileId: ProfileId, freshSince?: Date): Promise<BattleEntity | null> {
 
         const battle = await this.prisma.battle.findFirst({
             where: {
@@ -121,6 +123,7 @@ export class PrismaBattleRepository implements BattleRepository {
                         has: profileId.value,
                     },
                 },
+                ...(freshSince ? {updatedAt: {gte: freshSince}} : {}),
             },
         });
 
@@ -129,6 +132,46 @@ export class PrismaBattleRepository implements BattleRepository {
         }
 
         return BattleDbMapper.toDomain(battle);
+    }
+
+    async findStaleCreated(since: Date): Promise<BattleEntity[]> {
+        const battles = await this.prisma.battle.findMany({
+            where: {
+                status: BattleStatus.Created,
+                updatedAt: {
+                    lt: since,
+                },
+            },
+            orderBy: {
+                updatedAt: "asc",
+            },
+        });
+
+        return battles.map(BattleDbMapper.toDomain);
+    }
+
+    async cancelCreated(battleId: BattleId): Promise<BattleEntity | null> {
+        const updated = await this.prisma.battle.updateMany({
+            where: {
+                id: battleId.value,
+                status: BattleStatus.Created,
+            },
+            data: {
+                status: BattleStatus.Cancelled,
+            },
+        });
+
+        if (updated.count === 0) {
+            return null;
+        }
+
+        const battle = await this.prisma.battle.findUnique({
+            where: {
+                id: battleId.value,
+            },
+        });
+
+        return battle ? BattleDbMapper.toDomain(battle) : null;
     }
 }
 

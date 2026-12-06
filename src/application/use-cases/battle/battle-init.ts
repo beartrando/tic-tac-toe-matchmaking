@@ -13,7 +13,15 @@ export class BattleInitUseCase {
         private readonly battleRepository: BattleRepository,
         private readonly jobService: JobService,
         private readonly matchmakingMatchedTopic: string,
+        /** Created-баттлы старше этого (сек) брошены: в них не подбираем. */
+        private readonly createdTimeoutSeconds?: number,
     ) {
+    }
+
+    private freshSince(): Date | undefined {
+        return this.createdTimeoutSeconds
+            ? new Date(Date.now() - this.createdTimeoutSeconds * 1000)
+            : undefined;
     }
 
     async execute(profileId: ProfileId, battleId?: BattleId | null): Promise<BattleEntity> {
@@ -34,7 +42,7 @@ export class BattleInitUseCase {
             return battle;
         }
 
-        const existingMyBattles = await this.battleRepository.findCreatedByProfileId(profileId);
+        const existingMyBattles = await this.battleRepository.findCreatedByProfileId(profileId, this.freshSince());
 
         const existingMyBattle = existingMyBattles?.values().next().value;
 
@@ -43,7 +51,7 @@ export class BattleInitUseCase {
         }
 
         for (let attempts = 0; attempts < 3; attempts++) {
-            const existingSomebodiesBattle = await this.battleRepository.findCreatedForProfile(profileId);
+            const existingSomebodiesBattle = await this.battleRepository.findCreatedForProfile(profileId, this.freshSince());
 
             if (!existingSomebodiesBattle) {
                 break;

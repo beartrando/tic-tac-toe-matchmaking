@@ -33,6 +33,8 @@ describe('BattleInitUseCase', () => {
             join: jest.fn(),
             findCreatedByProfileId: jest.fn(),
             findCreatedForProfile: jest.fn(),
+            findStaleCreated: jest.fn(),
+            cancelCreated: jest.fn(),
         } as unknown as jest.Mocked<BattleRepository>;
 
         jobService = {
@@ -164,6 +166,38 @@ describe('BattleInitUseCase', () => {
 
             expect(repository.join).toHaveBeenCalledTimes(3);
             expect(result.id.value).toBe('battle-new');
+        });
+    });
+
+    describe('брошенные Created-баттлы', () => {
+        afterEach(() => jest.useRealTimers());
+
+        it('с createdTimeoutSeconds ищет только свежие Created (обновлённые за последние N секунд)', async () => {
+            jest.useFakeTimers().setSystemTime(new Date('2026-12-06T12:00:00Z'));
+            const fresh = new BattleInitUseCase(repository, jobService, MATCHMAKING_MATCHED_TOPIC, 180);
+            const profileId = makeProfile('profile-1');
+            const created = makeBattle('battle-new', ['profile-1'], BattleStatusEnum.Created);
+
+            repository.findCreatedByProfileId.mockResolvedValue(null);
+            repository.findCreatedForProfile.mockResolvedValue(null);
+            repository.save.mockResolvedValue(created);
+
+            await fresh.execute(profileId);
+
+            const since = new Date('2026-12-06T11:57:00Z');
+            expect(repository.findCreatedByProfileId).toHaveBeenCalledWith(profileId, since);
+            expect(repository.findCreatedForProfile).toHaveBeenCalledWith(profileId, since);
+        });
+
+        it('без createdTimeoutSeconds фильтра по свежести нет', async () => {
+            const profileId = makeProfile('profile-1');
+            repository.findCreatedByProfileId.mockResolvedValue(null);
+            repository.findCreatedForProfile.mockResolvedValue(null);
+            repository.save.mockResolvedValue(makeBattle('battle-new', ['profile-1'], BattleStatusEnum.Created));
+
+            await useCase.execute(profileId);
+
+            expect(repository.findCreatedForProfile).toHaveBeenCalledWith(profileId, undefined);
         });
     });
 });

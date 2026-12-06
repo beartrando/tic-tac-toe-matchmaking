@@ -10,9 +10,17 @@ export interface BattleRepository {
 
     join(profileId: ProfileId, battleId: BattleId): Promise<BattleEntity | null>;
 
-    findCreatedByProfileId(profileId: ProfileId): Promise<Set<BattleEntity> | null>;
+    /** Свои Created-баттлы игрока; freshSince — только обновлённые не раньше этого момента. */
+    findCreatedByProfileId(profileId: ProfileId, freshSince?: Date): Promise<Set<BattleEntity> | null>;
 
-    findCreatedForProfile(profileId: ProfileId): Promise<BattleEntity | null>;
+    /** Чужой Created-баттл для подбора; freshSince — только обновлённые не раньше этого момента. */
+    findCreatedForProfile(profileId: ProfileId, freshSince?: Date): Promise<BattleEntity | null>;
+
+    /** Created-баттлы, не обновлявшиеся с момента since. */
+    findStaleCreated(since: Date): Promise<BattleEntity[]>;
+
+    /** Атомарно переводит Created-баттл в Cancelled; null — баттла нет или он уже не Created. */
+    cancelCreated(battleId: BattleId): Promise<BattleEntity | null>;
 
 }
 
