@@ -1,8 +1,7 @@
 import BattleRepository from "../../../domain/battle/battle.repository";
 import BattleEntity from "../../../domain/battle/battle.entity";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
-import JobService from "../../../infrastructure/job/service";
-import MatchmakingProtoMapper from "../../../infrastructure/grpc/mappers/matchmaking.proto.mapper";
+import MatchmakingEventsPublisher from "../../ports/matchmaking-events.port";
 
 /**
  * Отмена брошенного баттла, который ждёт соперника (Created → Cancelled).
@@ -13,8 +12,7 @@ import MatchmakingProtoMapper from "../../../infrastructure/grpc/mappers/matchma
 export class BattleCancelCreatedUseCase {
     constructor(
         private readonly battleRepository: BattleRepository,
-        private readonly jobService: JobService,
-        private readonly matchmakingCancelledTopic: string,
+        private readonly matchmakingEvents: MatchmakingEventsPublisher,
     ) {
     }
 
@@ -25,10 +23,7 @@ export class BattleCancelCreatedUseCase {
             return null;
         }
 
-        await this.jobService.enqueue(
-            this.matchmakingCancelledTopic,
-            MatchmakingProtoMapper.toProto(battle),
-        );
+        await this.matchmakingEvents.cancelled(battle);
 
         return battle;
     }

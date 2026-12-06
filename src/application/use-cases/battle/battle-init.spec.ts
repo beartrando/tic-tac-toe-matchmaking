@@ -4,10 +4,8 @@ import BattleStatusEnum from "../../../domain/battle/enums/battle-status.enum";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
 import BattleRepository from "../../../domain/battle/battle.repository";
-import JobService from "../../../infrastructure/job/service";
+import MatchmakingEventsPublisher from "../../ports/matchmaking-events.port";
 import {NotFoundError} from "@shared/errors";
-
-const MATCHMAKING_MATCHED_TOPIC = 'matchmaking.matched';
 
 function makeBattle(id: string, players: string[], status: BattleStatusEnum): BattleEntity {
     return BattleEntity.create({
@@ -24,7 +22,7 @@ function makeProfile(id: string): ProfileId {
 describe('BattleInitUseCase', () => {
     let useCase: BattleInitUseCase;
     let repository: jest.Mocked<BattleRepository>;
-    let jobService: jest.Mocked<JobService>;
+    let events: jest.Mocked<MatchmakingEventsPublisher>;
 
     beforeEach(() => {
         repository = {
@@ -37,11 +35,12 @@ describe('BattleInitUseCase', () => {
             cancelCreated: jest.fn(),
         } as unknown as jest.Mocked<BattleRepository>;
 
-        jobService = {
-            enqueue: jest.fn(),
-        } as unknown as jest.Mocked<JobService>;
+        events = {
+            matched: jest.fn().mockResolvedValue(undefined),
+            cancelled: jest.fn().mockResolvedValue(undefined),
+        };
 
-        useCase = new BattleInitUseCase(repository, jobService, MATCHMAKING_MATCHED_TOPIC);
+        useCase = new BattleInitUseCase(repository, events);
     });
 
     describe('создание нового баттла', () => {
@@ -58,7 +57,7 @@ describe('BattleInitUseCase', () => {
             expect(repository.save).toHaveBeenCalledTimes(1);
             expect(result.id.value).toBe('battle-new');
             expect(result.status.value).toBe(BattleStatusEnum.Created);
-            expect(jobService.enqueue).not.toHaveBeenCalled();
+            expect(events.matched).not.toHaveBeenCalled();
         });
 
         it('не публикует matchmaking.matched при создании (статус Created)', async () => {
@@ -68,7 +67,7 @@ describe('BattleInitUseCase', () => {
 
             await useCase.execute(makeProfile('profile-1'));
 
-            expect(jobService.enqueue).not.toHaveBeenCalled();
+            expect(events.matched).not.toHaveBeenCalled();
         });
     });
 
@@ -99,9 +98,8 @@ describe('BattleInitUseCase', () => {
                 expect.objectContaining({value: 'battle-1'}),
             );
             expect(result.status.value).toBe(BattleStatusEnum.Matched);
-            expect(jobService.enqueue).toHaveBeenCalledWith(
-                MATCHMAKING_MATCHED_TOPIC,
-                expect.objectContaining({id: 'battle-1'}),
+            expect(events.matched).toHaveBeenCalledWith(
+                expect.objectContaining({id: expect.objectContaining({value: 'battle-1'})}),
             );
         });
 
@@ -112,9 +110,8 @@ describe('BattleInitUseCase', () => {
 
             await useCase.execute(makeProfile('profile-2'), new BattleId('battle-1'));
 
-            expect(jobService.enqueue).toHaveBeenCalledWith(
-                MATCHMAKING_MATCHED_TOPIC,
-                expect.objectContaining({id: 'battle-1'}),
+            expect(events.matched).toHaveBeenCalledWith(
+                expect.objectContaining({id: expect.objectContaining({value: 'battle-1'})}),
             );
         });
 
@@ -124,7 +121,7 @@ describe('BattleInitUseCase', () => {
             await expect(
                 useCase.execute(makeProfile('profile-2'), new BattleId('battle-x')),
             ).rejects.toThrow(NotFoundError);
-            expect(jobService.enqueue).not.toHaveBeenCalled();
+            expect(events.matched).not.toHaveBeenCalled();
         });
 
         it('бросает NotFoundError, если join упал с ошибкой', async () => {
@@ -150,7 +147,7 @@ describe('BattleInitUseCase', () => {
             expect(result.status.value).toBe(BattleStatusEnum.Matched);
             expect(repository.findCreatedForProfile).toHaveBeenCalledTimes(1);
             expect(repository.save).not.toHaveBeenCalled();
-            expect(jobService.enqueue).toHaveBeenCalledTimes(1);
+            expect(events.matched).toHaveBeenCalledTimes(1);
         });
 
         it('создаёт новый баттл, если join не удаётся (устаревший чужой CREATED)', async () => {
@@ -174,7 +171,7 @@ describe('BattleInitUseCase', () => {
 
         it('с createdTimeoutSeconds ищет только свежие Created (обновлённые за последние N секунд)', async () => {
             jest.useFakeTimers().setSystemTime(new Date('2026-12-06T12:00:00Z'));
-            const fresh = new BattleInitUseCase(repository, jobService, MATCHMAKING_MATCHED_TOPIC, 180);
+            const fresh = new BattleInitUseCase(repository, events, 180);
             const profileId = makeProfile('profile-1');
             const created = makeBattle('battle-new', ['profile-1'], BattleStatusEnum.Created);
 

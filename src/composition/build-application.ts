@@ -1,3 +1,5 @@
+import JobMatchmakingEventsPublisher from "../infrastructure/events/job-matchmaking-events.publisher";
+import appConfig from "../infrastructure/app/config";
 import DbService from "../infrastructure/db/service";
 import MessageService from "../infrastructure/message/service";
 import JobService from "../infrastructure/job/service";
@@ -30,18 +32,22 @@ function buildApplication() {
 
     const battleRepository = new PrismaBattleRepository(dbService.client);
 
-    const battleInitUseCase = new BattleInitUseCase(
-        battleRepository,
+    const matchmakingEvents = new JobMatchmakingEventsPublisher(
         jobService,
         messageProducersConfig.matchmakingMatched,
+        messageProducersConfig.matchmakingCancelled,
+    );
+
+    const battleInitUseCase = new BattleInitUseCase(
+        battleRepository,
+        matchmakingEvents,
         createdTimeoutConfig.timeoutSeconds,
     );
 
     // брошенные Created-баттлы: отмена по выходу игрока (engine.battle_terminated) и по таймауту
     const battleCancelCreatedUseCase = new BattleCancelCreatedUseCase(
         battleRepository,
-        jobService,
-        messageProducersConfig.matchmakingCancelled,
+        matchmakingEvents,
     );
     const battleTerminatedConsumer = new BattleTerminatedConsumer(battleCancelCreatedUseCase);
     messageService.addConsumer(
@@ -59,8 +65,8 @@ function buildApplication() {
         createdTimeoutConfig.sweepSeconds,
     );
 
-    const healthUseCase = new HealthUseCase(dbService, messageService, jobService);
-    const statusUseCase = new StatusUseCase();
+    const healthUseCase = new HealthUseCase(dbService, messageService, jobService, appConfig);
+    const statusUseCase = new StatusUseCase(appConfig);
     const livezUseCase = new LivezUseCase();
     const readyzUseCase = new ReadyzUseCase();
 

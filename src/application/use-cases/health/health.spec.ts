@@ -1,27 +1,25 @@
 import * as healthProto from '../../../contracts/proto/common/health';
 import HealthUseCase from './health';
-import DbService from '../../../infrastructure/db/service';
-import MessageService from '../../../infrastructure/message/service';
-import JobService from '../../../infrastructure/job/service';
+import HealthCheckable from '../../ports/health-check.port';
 
 describe('HealthUseCase', () => {
     let healthUseCase: HealthUseCase;
-    let mockDbService: jest.Mocked<DbService>;
-    let mockMessageService: jest.Mocked<MessageService>;
-    let mockJobService: jest.Mocked<JobService>;
+    let mockDbService: jest.Mocked<HealthCheckable>;
+    let mockMessageService: jest.Mocked<HealthCheckable>;
+    let mockJobService: jest.Mocked<HealthCheckable>;
 
     beforeEach(() => {
         mockDbService = {
             check: jest.fn(),
-        } as unknown as jest.Mocked<DbService>;
+        } as unknown as jest.Mocked<HealthCheckable>;
         mockMessageService = {
             check: jest.fn(),
-        } as unknown as jest.Mocked<MessageService>;
+        } as unknown as jest.Mocked<HealthCheckable>;
         mockJobService = {
             check: jest.fn(),
-        } as unknown as jest.Mocked<JobService>;
+        } as unknown as jest.Mocked<HealthCheckable>;
 
-        healthUseCase = new HealthUseCase(mockDbService, mockMessageService, mockJobService);
+        healthUseCase = new HealthUseCase(mockDbService, mockMessageService, mockJobService, {appName: 'matchmaking', appVersion: '1', appEnv: 'test'});
     });
 
     it('should return HEALTH_STATUS_OK when all components healthy', async () => {

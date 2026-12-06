@@ -1,14 +1,13 @@
 import * as healthProto from "../../../contracts/proto/common/health";
-import MessageService from "../../../infrastructure/message/service";
-import DbService from "../../../infrastructure/db/service";
-import JobService from "../../../infrastructure/job/service";
-import appConfig from "../../../infrastructure/app/config";
+import HealthCheckable from "../../ports/health-check.port";
+import AppInfo from "../../ports/app-info.port";
 
 export class HealthUseCase {
     constructor(
-        private readonly dbService: DbService,
-        private readonly messageService: MessageService,
-        private readonly jobService: JobService,
+        private readonly dbService: HealthCheckable,
+        private readonly messageService: HealthCheckable,
+        private readonly jobService: HealthCheckable,
+        private readonly appInfo: AppInfo,
     ) {
     }
 
@@ -22,7 +21,7 @@ export class HealthUseCase {
         };
 
         return {
-            service: appConfig.appName,
+            service: this.appInfo.appName,
             status: this.toHealthStatus(
                 Object.values(components).every(Boolean),
             ),

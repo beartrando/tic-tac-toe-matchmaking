@@ -1,9 +1,8 @@
 import * as battleProto from "../../../contracts/proto/battle";
 import BattleRepository from "../../../domain/battle/battle.repository";
 import BattleEntity from "../../../domain/battle/battle.entity";
-import JobService from "../../../infrastructure/job/service";
 import {NotFoundError} from "@shared/errors";
-import MatchmakingProtoMapper from "../../../infrastructure/grpc/mappers/matchmaking.proto.mapper";
+import MatchmakingEventsPublisher from "../../ports/matchmaking-events.port";
 import BattleStatusEnum from "../../../domain/battle/enums/battle-status.enum";
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
@@ -11,8 +10,7 @@ import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
 export class BattleInitUseCase {
     constructor(
         private readonly battleRepository: BattleRepository,
-        private readonly jobService: JobService,
-        private readonly matchmakingMatchedTopic: string,
+        private readonly matchmakingEvents: MatchmakingEventsPublisher,
         /** Created-баттлы старше этого (сек) брошены: в них не подбираем. */
         private readonly createdTimeoutSeconds?: number,
     ) {
@@ -76,10 +74,7 @@ export class BattleInitUseCase {
 
     private enqueue(battle: BattleEntity): void {
         if (battle.status.value == BattleStatusEnum.Matched) {
-            this.jobService.enqueue(
-                this.matchmakingMatchedTopic,
-                MatchmakingProtoMapper.toProto(battle),
-            );
+            void this.matchmakingEvents.matched(battle);
         }
     }
 }

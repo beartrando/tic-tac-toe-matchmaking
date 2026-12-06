@@ -1,17 +1,13 @@
 import logger from "@shared/logger";
-import GrpcService from "../infrastructure/grpc/service";
-import DbService from "../infrastructure/db/service";
-import JobService from "../infrastructure/job/service";
-import MessageService from "../infrastructure/message/service";
-import CreatedBattleSweeper from "../infrastructure/timer/created-battle-sweeper";
+import LifecycleComponent from "./ports/lifecycle.port";
 
 export class Application {
     constructor(
-        private readonly grpcService: GrpcService,
-        private readonly dbService: DbService,
-        private readonly jobService: JobService,
-        private readonly messageService: MessageService,
-        private readonly createdBattleSweeper: CreatedBattleSweeper,
+        private readonly grpcService: LifecycleComponent,
+        private readonly dbService: LifecycleComponent,
+        private readonly jobService: LifecycleComponent,
+        private readonly messageService: LifecycleComponent,
+        private readonly createdBattleSweeper: LifecycleComponent,
     ) {
     }
 
